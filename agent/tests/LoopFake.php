@@ -206,7 +206,7 @@ class LoopFake implements LoopInterface
      */
     public function addSignal($signal, $listener): void
     {
-        throw new RuntimeException(__FUNCTION__);
+        //
     }
 
     /**
@@ -215,7 +215,7 @@ class LoopFake implements LoopInterface
      */
     public function removeSignal($signal, $listener): void
     {
-        throw new RuntimeException(__FUNCTION__);
+        //
     }
 
     public function run(): void

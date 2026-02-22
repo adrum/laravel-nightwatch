@@ -14,18 +14,27 @@ use React\Socket\ServerInterface;
 use React\Socket\SocketServer;
 use React\Stream\WritableResourceStream;
 
+use const SIGINT;
+use const SIGTERM;
+
 use function date;
+use function file_exists;
 use function file_get_contents;
+use function file_put_contents;
 use function gethostname;
+use function getmypid;
 use function hash;
 use function is_file;
+use function posix_kill;
 use function preg_replace;
 use function realpath;
 use function round;
 use function rtrim;
 use function str_replace;
+use function str_starts_with;
 use function strtolower;
 use function substr;
+use function unlink;
 
 require __DIR__.'/bootstrap.php';
 
@@ -234,13 +243,69 @@ $checkSignature = new CheckSignature(
 );
 
 /*
+ * Unix socket cleanup...
+ */
+
+$socketPath = null;
+$pidFilePath = null;
+
+if (str_starts_with($listenOn, 'unix://')) {
+    $socketPath = substr($listenOn, 7);
+    $pidFilePath = $socketPath.'.pid';
+
+    if (file_exists($socketPath)) {
+        $stale = true;
+
+        if (file_exists($pidFilePath)) {
+            $pid = (int) file_get_contents($pidFilePath);
+
+            if ($pid > 0 && posix_kill($pid, 0)) {
+                $stale = false;
+            }
+        }
+
+        if (! $stale) {
+            $error("Another agent is already running (PID: {$pid})");
+
+            return;
+        }
+
+        @unlink($socketPath);
+        @unlink($pidFilePath);
+        $debug("Cleaned up stale socket [{$socketPath}]");
+    }
+}
+
+/*
  * Get things rolling...
  */
 
 $server->start();
+
+if ($pidFilePath !== null) {
+    file_put_contents($pidFilePath, (string) getmypid());
+}
+
+$shutdown = static function () use ($info, $loop, $ingest): void {
+    $info('Signal received');
+
+    $ingest->forceDigest()->finally(static function () use ($info, $loop) {
+        $loop->stop();
+
+        $info('Shutting down');
+    });
+};
+
+$loop->addSignal(SIGINT, $shutdown);
+$loop->addSignal(SIGTERM, $shutdown);
 
 $ingestDetails->hydrate();
 
 $checkSignature->start();
 
 $loop->run();
+
+if ($socketPath !== null) {
+    @unlink($socketPath);
+    @unlink($pidFilePath);
+}
