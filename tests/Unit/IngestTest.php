@@ -4,7 +4,9 @@ namespace Tests\Unit;
 
 use Illuminate\Support\Collection;
 use Laravel\Nightwatch\Facades\Nightwatch;
+use Laravel\Nightwatch\Ingest;
 use Laravel\Nightwatch\Payload;
+use Laravel\Nightwatch\RecordsBuffer;
 use RuntimeException;
 use Tests\FakeRecord;
 use Tests\TestCase;
@@ -68,6 +70,45 @@ class IngestTest extends TestCase
             'stream_flush',
             'stream_close',
         ], StreamWrapper::$events->pluck('type')->all());
+    }
+
+    public function test_it_prepends_tcp_scheme_for_bare_addresses(): void
+    {
+        $calls = [];
+        $this->core->ingest->streamFactory = function (...$args) use (&$calls) {
+            $calls[] = $args;
+
+            return fopen($args[0], 'r+');
+        };
+
+        $this->core->ingest->write(FakeRecord::make());
+        $this->core->finishExecution();
+
+        $this->assertCount(1, $calls);
+        $this->assertSame('tcp://127.0.0.1:2407', $calls[0][0]);
+    }
+
+    public function test_it_preserves_uri_scheme_when_provided(): void
+    {
+        $calls = [];
+        $ingest = new Ingest(
+            transmitTo: 'unix:///var/run/nightwatch.sock',
+            connectionTimeout: 0.5,
+            timeout: 0.5,
+            streamFactory: function (...$args) use (&$calls) {
+                $calls[] = $args;
+
+                return fopen('tcp://127.0.0.1:2407', 'r+');
+            },
+            buffer: new RecordsBuffer(length: 500),
+            tokenHash: self::tokenHash(),
+        );
+
+        $ingest->write(FakeRecord::make());
+        $ingest->digest();
+
+        $this->assertCount(1, $calls);
+        $this->assertSame('unix:///var/run/nightwatch.sock', $calls[0][0]);
     }
 
     public function test_it_throws_an_exception_when_unable_to_set_read_timeout(): void

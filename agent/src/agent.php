@@ -11,7 +11,7 @@ use React\EventLoop\Loop as BaseLoop;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
 use React\Socket\ServerInterface;
-use React\Socket\TcpServer;
+use React\Socket\SocketServer;
 use React\Stream\WritableResourceStream;
 
 use function date;
@@ -195,7 +195,7 @@ $ingest = new Ingest(
 );
 
 $server = new Server(
-    serverResolver: $serverResolver ?? static fn (): ServerInterface => new TcpServer($listenOn),
+    serverResolver: $serverResolver ?? static fn (): ServerInterface => new SocketServer($listenOn),
     tokenHash: $tokenHash,
     onServerStarted: static fn () => $info("Nightwatch agent initiated: Listening on [{$listenOn}]"),
     onServerError: static fn (string $message) => $error("Server error: {$message}"),

@@ -11,6 +11,7 @@ use function Nightwatch\fclose_safely;
 use function Nightwatch\fread_all;
 use function Nightwatch\fwrite_all;
 use function Nightwatch\stream_configure_read_timeout;
+use function str_contains;
 
 /**
  * @internal
@@ -32,7 +33,7 @@ final class Ingest implements IngestContract
         public RecordsBuffer $buffer,
         private string $tokenHash,
     ) {
-        $this->transmitTo = "tcp://{$transmitTo}";
+        $this->transmitTo = str_contains($transmitTo, '://') ? $transmitTo : "tcp://{$transmitTo}";
     }
 
     public function write(array $record): void
