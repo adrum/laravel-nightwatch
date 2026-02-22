@@ -52,6 +52,8 @@ $loop ??= null;
 $clock ??= null;
 /** @var ?int $maxBufferLength */
 $maxBufferLength ??= null;
+/** @var ?string $pidFilePath */
+$pidFilePath ??= null;
 
 /*
  * Input...
@@ -247,31 +249,28 @@ $checkSignature = new CheckSignature(
  */
 
 $socketPath = null;
-$pidFilePath = null;
 
 if (str_starts_with($listenOn, 'unix://')) {
     $socketPath = substr($listenOn, 7);
-    $pidFilePath = $socketPath.'.pid';
 
     if (file_exists($socketPath)) {
-        $stale = true;
+        $alive = false;
 
-        if (file_exists($pidFilePath)) {
+        if ($pidFilePath !== null && file_exists($pidFilePath)) {
             $pid = (int) file_get_contents($pidFilePath);
 
             if ($pid > 0 && posix_kill($pid, 0)) {
-                $stale = false;
+                $alive = true;
             }
         }
 
-        if (! $stale) {
+        if ($alive) {
             $error("Another agent is already running (PID: {$pid})");
 
             return;
         }
 
         @unlink($socketPath);
-        @unlink($pidFilePath);
         $debug("Cleaned up stale socket [{$socketPath}]");
     }
 }
@@ -282,8 +281,10 @@ if (str_starts_with($listenOn, 'unix://')) {
 
 $server->start();
 
+$agentPid = (string) getmypid();
+
 if ($pidFilePath !== null) {
-    file_put_contents($pidFilePath, (string) getmypid());
+    file_put_contents($pidFilePath, $agentPid);
 }
 
 $shutdown = static function () use ($info, $loop, $ingest): void {
@@ -305,7 +306,10 @@ $checkSignature->start();
 
 $loop->run();
 
+if ($pidFilePath !== null) {
+    @unlink($pidFilePath);
+}
+
 if ($socketPath !== null) {
     @unlink($socketPath);
-    @unlink($pidFilePath);
 }

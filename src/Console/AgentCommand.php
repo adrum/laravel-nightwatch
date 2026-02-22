@@ -72,6 +72,8 @@ final class AgentCommand extends Command
 
         $verbose = $this->option('verbose') ?: null;
 
+        $pidFilePath = $app->storagePath('nightwatch-agent.pid');
+
         require __DIR__.'/../../agent/build/agent.phar';
 
         if (isset($handler)) {
